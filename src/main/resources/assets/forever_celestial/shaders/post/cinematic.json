@@ -1,0 +1,7 @@
+{
+  "targets": ["celestial_copy"],
+  "passes": [
+    {"name":"forever_celestial_grade","intarget":"minecraft:main","outtarget":"celestial_copy"},
+    {"name":"blit","intarget":"celestial_copy","outtarget":"minecraft:main"}
+  ]
+}

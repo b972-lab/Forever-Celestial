@@ -1,0 +1,74 @@
+{
+  "score": {
+    "sounds": [
+      {
+        "name": "forever_celestial:score",
+        "stream": true
+      }
+    ]
+  },
+  "you": {
+    "sounds": [
+      {
+        "name": "forever_celestial:you",
+        "stream": false
+      }
+    ]
+  },
+  "dare": {
+    "sounds": [
+      {
+        "name": "forever_celestial:dare",
+        "stream": false
+      }
+    ]
+  },
+  "look": {
+    "sounds": [
+      {
+        "name": "forever_celestial:look",
+        "stream": false
+      }
+    ]
+  },
+  "up": {
+    "sounds": [
+      {
+        "name": "forever_celestial:up",
+        "stream": false
+      }
+    ]
+  },
+  "then": {
+    "sounds": [
+      {
+        "name": "forever_celestial:then",
+        "stream": false
+      }
+    ]
+  },
+  "watch": {
+    "sounds": [
+      {
+        "name": "forever_celestial:watch",
+        "stream": false
+      }
+    ]
+  },
+  "me": {
+    "sounds": [
+      {
+        "name": "forever_celestial:me",
+        "stream": false
+      }
+    ]
+  },
+  "fall": {
+    "sounds": [
+      {
+        "name": "forever_celestial:fall",
+        "stream": false
+      }
+    ]
+  }
+}
