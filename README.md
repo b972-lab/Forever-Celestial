@@ -1,8 +1,10 @@
 # Forever Celestial
 
-Version `0.3.0-combat-preview` is an original 38-second boss encounter for Minecraft Java 1.21.1, NeoForge 21.1.267 and Java 21. The procedural rig is rendered directly by Minecraft and has no GeckoLib or shader-pack dependency.
+Version `0.4.0-cinematic-cut` is an original 38-second boss encounter for Minecraft Java 1.21.1, NeoForge 21.1.267 and Java 21. The procedural rig is rendered directly by Minecraft and has no GeckoLib or shader-pack dependency.
 
 The combat preview gives each attack a different tell and recovery pose. The sweep twists through a wide crescent. The slam lifts the boss as sparks spiral upward, then sends a low shockwave across the floor. The dash travels the length of its marked lane with a trailing wake. A timed shield parry interrupts the dash and creates a longer opening to counterattack.
+
+The cinematic cut adds a low approach, a visor close-up, a blade-summoning insert, a wing reveal, and a rising finale that fades to black. The opening blends back to the player's normal camera before the first hit. The original score is arranged around short silences at the wing reveal and finale, with attack impacts kept on the score grid. Cinematic dialogue uses Cinzel under the SIL Open Font License, included beside the font.
 
 ## Install and play
 

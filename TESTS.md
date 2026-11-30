@@ -1,5 +1,9 @@
 # Preview test report
 
+## 0.4.0 cinematic cut
+
+Loaded the preview JAR in an integrated Minecraft Java 1.21.1 instance with NeoForge 21.1.267. The full encounter restored the exact entry coordinates and reported an idle timeline. The capture includes the visor shot, blade assembly, camera handoff, combat, and the final fade with actual OpenAL game audio. The decoded score dips below −58 dBFS in the first break and −71 dBFS in the second. After the run the font license path was lowercased, and the original voice containers were restored after matching their decoded PCM hashes. Dedicated multiplayer was not rerun for this preview.
+
 ## 0.3.0 combat preview
 
 The packaged build completed the encounter in integrated Minecraft on NeoForge 21.1.267 and restored the exact entry coordinates. The game rendered the sweep, the suspended slam and its wave, and the dash wake. With natural regeneration disabled, the dash dealt 7 damage to a player in its marked lane. A lateral dodge kept the player's health at 20. Timed shield raises stopped the boss partway down the lane in two attempts. Dedicated multiplayer remains unverified for this build.

@@ -6,6 +6,8 @@
   "uniforms":[
     {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
     {"name":"OutSize","type":"float","count":2,"values":[1,1]},
+    {"name":"Cool","type":"float","count":1,"values":[0]},
+    {"name":"Lens","type":"float","count":1,"values":[0]},
     {"name":"Grade","type":"float","count":1,"values":[0]},
     {"name":"Pulse","type":"float","count":1,"values":[0]},
     {"name":"Silhouette","type":"float","count":1,"values":[0]},

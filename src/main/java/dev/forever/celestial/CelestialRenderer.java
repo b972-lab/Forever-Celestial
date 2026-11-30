@@ -93,6 +93,11 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
         pose.translate(0, 1.45, 0);
         pose.mulPose(Axis.XP.rotationDegrees((float) (dash * 48 + recoil * 17 - stagger * 26)));
         if (attack.equals("sweep")) pose.mulPose(Axis.YP.rotationDegrees((float) (-67 * charge + 83 * recoil)));
+        if (eclipse) {
+            float collapse = (float) ease((time - 35.25) / 1.7);
+            pose.mulPose(Axis.YP.rotationDegrees(-52 * collapse));
+            pose.scale(1 - .75f * collapse, 1 - .78f * collapse, 1 - .75f * collapse);
+        }
         pose.translate(0, -1.45, 0);
 
         // Articulated blackened plate, with a narrow waist and outward-canted pauldrons.
@@ -156,6 +161,9 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
             if (armed && side == -1) {
                 pose.translate(0, -.86, .06);
                 pose.mulPose(Axis.ZP.rotationDegrees(-35));
+                float summon = (float) ease((time - 6) / .52);
+                float solid = Math.max(.01f, summon);
+                pose.scale(.3f + .7f * solid, solid, .4f + .6f * solid);
                 box(out, pose, light, GOLD, -.31f, -.16f, -.10f, .31f, -.06f, .10f);
                 blade(out, pose, LightTexture.FULL_BRIGHT, glow, p(-.245f,-.17f,.08f),
                         p(.235f,-.17f,.08f), p(.12f,-1.53f,.08f), p(0,-1.94f,.08f), -.15f);
@@ -219,11 +227,38 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
         }
         pose.popPose();
         if (CinematicClient.effectAmount > 0) {
-            drawAttackFx(buffers.getBuffer(RenderType.entityTranslucent(ARMOR)), pose,
-                    attack, charge, strike, parry, stagger);
+            var translucent = buffers.getBuffer(RenderType.entityTranslucent(ARMOR));
+            drawAttackFx(translucent, pose, attack, charge, strike, parry, stagger);
+            drawSceneFx(translucent, pose, time);
         }
         pose.popPose();
         super.render(entity, yaw, partial, pose, buffers, light);
+    }
+
+    private static void drawSceneFx(VertexConsumer out, PoseStack pose, double time) {
+        if (time >= 5.65 && time < 7.15) {
+            double progress = ease((time - 5.65) / 1.5);
+            for (int i = 0; i < 25; i++) {
+                double phase = i * Math.PI * 2 / 25 + progress * 7;
+                float radius = (float) (2.4 * (1 - progress));
+                Point node = p(-.85f + radius * (float) Math.cos(phase),
+                        1.55f + (float) Math.sin(phase * 2) * radius * .55f,
+                        .45f + radius * (float) Math.sin(phase));
+                spark(out, pose, node, .047f, .27f, i % 4 == 0 ? IVORY : GOLD, (1 - progress) * .82);
+            }
+        }
+        if (time >= 35.25 && time < 37.8) {
+            double progress = ease((time - 35.25) / 2.55);
+            for (int i = 0; i < 54; i++) {
+                double phase = i * 2.39996 + progress * 2.6;
+                double radius = .46 + progress * (1.3 + (i % 8) * .38);
+                Point node = p((float) (radius * Math.cos(phase)),
+                        (float) (1.7 + (i % 11) * .15 + progress * (1.8 + (i % 4) * .73)),
+                        (float) (radius * Math.sin(phase)));
+                double visibility = Math.min(1, progress * 14) * (1 - progress);
+                spark(out, pose, node, .047f, .16f + (i % 4) * .056f, i % 5 == 0 ? GOLD : IVORY, visibility);
+            }
+        }
     }
 
     private static void drawAttackFx(VertexConsumer out, PoseStack pose, String attack,

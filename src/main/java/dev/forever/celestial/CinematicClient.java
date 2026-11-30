@@ -5,6 +5,8 @@ import com.mojang.math.Axis;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.PostChain;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -35,6 +37,7 @@ public final class CinematicClient {
     private static double offset;
     private static double end;
     private static double wordAt;
+    private static final Style DIALOGUE = Style.EMPTY.withFont(ForeverCelestial.id("dialogue"));
     private static String word = "";
     private static boolean skip;
     private static boolean debug;
@@ -180,7 +183,7 @@ public final class CinematicClient {
 
     private boolean shot() {
         double time = time();
-        return active && !skip && enabled("camera", true) && (time < 10.58 || time >= 32 && time < end);
+        return active && !skip && enabled("camera", true) && (time < CinematicShots.HANDOFF_END || time >= CinematicShots.FINALE && time < end);
     }
 
     @SubscribeEvent
@@ -188,12 +191,14 @@ public final class CinematicClient {
         if (!active) return;
         double t = time();
         if (shot()) {
-            Vec3 camera = cameraPosition(t);
-            double targetHeight = t < 2 ? 2.62 : t < 6 ? 2.55 : t < 32 ? 2.21 : 2.65 + .58 * smooth((t - 32) / 2);
-            Vec3 direction = new Vec3(0, Sanctuary.FLOOR + targetHeight, 0).subtract(camera);
-            event.setYaw((float) Math.toDegrees(Math.atan2(-direction.x, direction.z)));
-            event.setPitch((float) Math.toDegrees(-Math.atan2(direction.y, Math.hypot(direction.x, direction.z))));
-            event.setRoll((float) (Math.atan2(camera.x, camera.z) * 8 * amount("shake", .65f)));
+            var frame = CinematicShots.at(t);
+            Vec3 direction = frame.target().subtract(frame.eye());
+            float yaw = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
+            float pitch = (float) Math.toDegrees(-Math.atan2(direction.y, Math.hypot(direction.x, direction.z)));
+            float blend = t < CinematicShots.FINALE ? (float) CinematicShots.handoff(t) : 0;
+            event.setYaw(yaw + Mth.wrapDegrees(event.getYaw() - yaw) * blend);
+            event.setPitch(Mth.lerp(blend, pitch, event.getPitch()));
+            event.setRoll((float) (frame.roll() * (1 - blend) * amount("shake", .65f)));
         } else {
             double age = t - impact;
             if (age >= 0 && age < .33) {
@@ -204,46 +209,15 @@ public final class CinematicClient {
         }
     }
 
-    private static Vec3 cameraPosition(double time) {
-        double arc;
-        double distance;
-        double height;
-        if (time < 2) {
-            double t = smooth(time / 2);
-            arc = -.24 + .18 * t;
-            distance = 13.5 - 2.6 * t;
-            height = 2.1 - .75 * t;
-        } else if (time < 6) {
-            double t = smooth((time - 2) / 4);
-            arc = -.08 + .25 * t;
-            distance = 7.3 - 2.8 * t;
-            height = 1.79 + .22 * t;
-        } else if (time < 10.58) {
-            double t = smooth((time - 6) / 4.58);
-            arc = .45 - .51 * t;
-            distance = 5.7 + 6.8 * t;
-            height = 1.9 - .46 * t;
-        } else {
-            double t = smooth((time - 32) / 5.4);
-            arc = -.27 + .31 * t;
-            distance = 5.2 + 5.8 * t;
-            height = 2.05 + 1.23 * t;
-        }
-        return new Vec3(Math.sin(arc) * distance, Sanctuary.FLOOR + height, Math.cos(arc) * distance);
-    }
-
-    private static double smooth(double progress) {
-        double t = Mth.clamp(progress, 0, 1);
-        return t * t * (3 - 2 * t);
-    }
-
     @SubscribeEvent
     public void fov(ViewportEvent.ComputeFov event) {
         if (shot()) {
-            double time = time();
-            // ComputeCameraAngles occurs during Camera.setup, before vanilla sets the camera position.
-            event.getCamera().setPosition(cameraPosition(time));
-            event.setFOV(time < 2 ? 48 : time < 6 ? 40 : time < 10.58 ? 51 : 46);
+            double t = time();
+            var frame = CinematicShots.at(t);
+            double blend = t < CinematicShots.FINALE ? CinematicShots.handoff(t) : 0;
+            // The vanilla camera position is already available at this event.
+            event.getCamera().setPosition(frame.eye().lerp(event.getCamera().getPosition(), blend));
+            event.setFOV(Mth.lerp(blend, frame.fov(), event.getFOV()));
         }
     }
 
@@ -267,8 +241,11 @@ public final class CinematicClient {
         double t = time();
         float silhouette = (float) Mth.clamp(Math.min((t - 9.85) * 3, (12.65 - t) * 4), 0, 1)
                 * (reduced ? .77f : 1f);
-        float eclipse = (float) (.95 * smooth((t - 32) / .8));
+        float eclipse = (float) (.95 * CinematicShots.ease((t - 32) / .8));
         float grade = shot() ? .95f : .24f;
+        float cool = (float) ((1 - CinematicShots.ease((t - 1) / 2.5)) * .73);
+        float lens = landmark(t, 6.02, .65) * .23f + landmark(t, 10, .55) * .45f
+                + landmark(t, 32, .9) * .21f;
         if (pulse == 0 && silhouette == 0 && eclipse == 0 && !shot()) return;
         var mc = Minecraft.getInstance();
         try {
@@ -284,6 +261,8 @@ public final class CinematicClient {
             }
             float strength = amount("effects", .8f);
             chain.setUniform("Grade", grade * strength);
+            chain.setUniform("Cool", cool * strength);
+            chain.setUniform("Lens", lens * strength);
             chain.setUniform("Pulse", pulse * strength);
             chain.setUniform("Silhouette", silhouette * strength);
             chain.setUniform("Eclipse", eclipse * strength);
@@ -294,6 +273,10 @@ public final class CinematicClient {
         } finally {
             mc.getMainRenderTarget().bindWrite(false);
         }
+    }
+
+    private static float landmark(double now, double cue, double duration) {
+        return now < cue ? 0 : (float) (1 - CinematicShots.ease((now - cue) / duration));
     }
 
     @SubscribeEvent
@@ -316,13 +299,19 @@ public final class CinematicClient {
         if (cinema) {
             // Open from black while the outer sanctuary chunks settle.
             if (time() < 1.1) {
-                int opacity = (int) (255 * (1 - smooth(time() / 1.1)));
+                int opacity = (int) (255 * (1 - CinematicShots.ease(time() / 1.1)));
                 gui.fill(0, 0, width, height, opacity << 24 | 0x100A12);
             }
-            int bar = height / 12;
+            double t = time();
+            if (t >= 36.84 && end >= 37.9) {
+                int opacity = (int) (255 * CinematicShots.ease((t - 36.84) / Math.max(.1, end - 36.91)));
+                gui.fill(0, 0, width, height, opacity << 24 | 0x080810);
+            }
+            double handoff = t < CinematicShots.FINALE ? CinematicShots.handoff(t) : 0;
+            int bar = (int) (height * .095 * (1 - handoff));
             gui.fill(0, 0, width, bar, 0xFF100A12);
             gui.fill(0, height - bar, width, height, 0xFF100A12);
-            gui.drawString(font, "F8 Skip camera", 8, height - 13, 0xFFCEB7A2);
+            if (bar >= 12) gui.drawString(font, "F8 Skip camera", 8, height - 12, 0xFFCEB7A2);
         }
         double age = time() - wordAt;
         if (enabled("typography", true) && !word.isEmpty() && age >= 0 && age < .58) {
@@ -334,9 +323,14 @@ public final class CinematicClient {
             if (cinema) pose.mulPose(Axis.ZP.rotationDegrees((word.hashCode() % 7) * (float) Math.exp(-age * 7)));
             pose.scale(base, base, 1);
             int tracking = cinema ? 2 : 0;
-            int x = -(font.width(word) + (word.length() - 1) * tracking) / 2;
-            for (int i = 0; i < word.length(); i++) {
-                String glyph = word.substring(i, i + 1);
+            Component[] glyphs = word.codePoints()
+                    .mapToObj(cp -> Component.literal(Character.toString(cp)).withStyle(cinema ? DIALOGUE : Style.EMPTY))
+                    .toArray(Component[]::new);
+            int totalWidth = (glyphs.length - 1) * tracking;
+            for (Component glyph : glyphs) totalWidth += font.width(glyph);
+            int x = -totalWidth / 2;
+            for (int i = 0; i < glyphs.length; i++) {
+                Component glyph = glyphs[i];
                 double local = age - i * .017;
                 if (local >= 0) {
                     int y = (int) Math.round(-8 * Math.exp(-local * 18));
