@@ -163,7 +163,7 @@ public final class CinematicClient {
 
     private boolean shot() {
         double time = time();
-        return active && !skip && enabled("camera", true) && (time < 10.15 || time >= 32 && time < end);
+        return active && !skip && enabled("camera", true) && (time < 10.58 || time >= 32 && time < end);
     }
 
     @SubscribeEvent
@@ -172,7 +172,8 @@ public final class CinematicClient {
         double t = time();
         if (shot()) {
             Vec3 camera = cameraPosition(t);
-            Vec3 direction = new Vec3(0, Sanctuary.FLOOR + 2.05, 0).subtract(camera);
+            double targetHeight = t < 2 ? 2.62 : t < 6 ? 2.55 : t < 32 ? 2.21 : 2.65 + .58 * smooth((t - 32) / 2);
+            Vec3 direction = new Vec3(0, Sanctuary.FLOOR + targetHeight, 0).subtract(camera);
             event.setYaw((float) Math.toDegrees(Math.atan2(-direction.x, direction.z)));
             event.setPitch((float) Math.toDegrees(-Math.atan2(direction.y, Math.hypot(direction.x, direction.z))));
             event.setRoll((float) (Math.atan2(camera.x, camera.z) * 8 * amount("shake", .65f)));
@@ -187,13 +188,36 @@ public final class CinematicClient {
     }
 
     private static Vec3 cameraPosition(double time) {
-        double phase = time < 6 ? time / 6 : time < 10.15 ? (time - 6) / 4.15 : (time - 32) / 6;
-        phase = Mth.clamp(phase, 0, 1);
-        phase = phase * phase * (3 - 2 * phase);
-        double arc = time < 6 ? -.70 + phase * .84 : time < 10.15 ? .54 - phase * .72 : -.35 + phase * .76;
-        double distance = time < 6 ? 13 - 6 * phase : time < 10.15 ? 8 + 5 * phase : 8 - 3 * phase;
-        return new Vec3(Math.sin(arc) * distance, Sanctuary.FLOOR + 2.8 + distance * .10,
-                Math.cos(arc) * distance);
+        double arc;
+        double distance;
+        double height;
+        if (time < 2) {
+            double t = smooth(time / 2);
+            arc = -.24 + .18 * t;
+            distance = 13.5 - 2.6 * t;
+            height = 2.1 - .75 * t;
+        } else if (time < 6) {
+            double t = smooth((time - 2) / 4);
+            arc = -.08 + .25 * t;
+            distance = 7.3 - 2.8 * t;
+            height = 1.79 + .22 * t;
+        } else if (time < 10.58) {
+            double t = smooth((time - 6) / 4.58);
+            arc = .45 - .51 * t;
+            distance = 5.7 + 6.8 * t;
+            height = 1.9 - .46 * t;
+        } else {
+            double t = smooth((time - 32) / 5.4);
+            arc = -.27 + .31 * t;
+            distance = 5.2 + 5.8 * t;
+            height = 2.05 + 1.23 * t;
+        }
+        return new Vec3(Math.sin(arc) * distance, Sanctuary.FLOOR + height, Math.cos(arc) * distance);
+    }
+
+    private static double smooth(double progress) {
+        double t = Mth.clamp(progress, 0, 1);
+        return t * t * (3 - 2 * t);
     }
 
     @SubscribeEvent
@@ -202,7 +226,7 @@ public final class CinematicClient {
             double time = time();
             // ComputeCameraAngles occurs during Camera.setup, before vanilla sets the camera position.
             event.getCamera().setPosition(cameraPosition(time));
-            event.setFOV(time < 6 ? 57 - time * 1.7 : time < 10.15 ? 62 : 46);
+            event.setFOV(time < 2 ? 48 : time < 6 ? 40 : time < 10.58 ? 51 : 46);
         }
     }
 
@@ -226,8 +250,9 @@ public final class CinematicClient {
         double t = time();
         float silhouette = (float) Mth.clamp(Math.min((t - 9.85) * 3, (12.65 - t) * 4), 0, 1)
                 * (reduced ? .77f : 1f);
-        float eclipse = time() >= 32 ? .9f : 0;
-        if (pulse == 0 && silhouette == 0 && eclipse == 0) return;
+        float eclipse = (float) (.95 * smooth((t - 32) / .8));
+        float grade = shot() ? .95f : .24f;
+        if (pulse == 0 && silhouette == 0 && eclipse == 0 && !shot()) return;
         var mc = Minecraft.getInstance();
         try {
             if (chain == null) {
@@ -241,6 +266,7 @@ public final class CinematicClient {
                 chain.resize(width, height);
             }
             float strength = amount("effects", .8f);
+            chain.setUniform("Grade", grade * strength);
             chain.setUniform("Pulse", pulse * strength);
             chain.setUniform("Silhouette", silhouette * strength);
             chain.setUniform("Eclipse", eclipse * strength);
@@ -271,6 +297,11 @@ public final class CinematicClient {
         int width = gui.guiWidth();
         int height = gui.guiHeight();
         if (cinema) {
+            // Open from black while the outer sanctuary chunks settle.
+            if (time() < 1.1) {
+                int opacity = (int) (255 * (1 - smooth(time() / 1.1)));
+                gui.fill(0, 0, width, height, opacity << 24 | 0x100A12);
+            }
             int bar = height / 12;
             gui.fill(0, 0, width, bar, 0xFF100A12);
             gui.fill(0, height - bar, width, height, 0xFF100A12);
@@ -279,12 +310,14 @@ public final class CinematicClient {
         double age = time() - wordAt;
         if (enabled("typography", true) && !word.isEmpty() && age >= 0 && age < .58) {
             float base = cinema ? Math.min(width / 115f, 5.2f) : 1.25f;
+            if (cinema) base *= 1 + .18f * (float) Math.exp(-age * 13);
             PoseStack pose = gui.pose();
             pose.pushPose();
             pose.translate(width * (cinema ? .5 : .75), height * (cinema ? .71 : .77), 0);
             if (cinema) pose.mulPose(Axis.ZP.rotationDegrees((word.hashCode() % 7) * (float) Math.exp(-age * 7)));
             pose.scale(base, base, 1);
-            int x = -font.width(word) / 2;
+            int tracking = cinema ? 2 : 0;
+            int x = -(font.width(word) + (word.length() - 1) * tracking) / 2;
             for (int i = 0; i < word.length(); i++) {
                 String glyph = word.substring(i, i + 1);
                 double local = age - i * .017;
@@ -297,7 +330,7 @@ public final class CinematicClient {
                     }
                     gui.drawString(font, glyph, x, y, alpha << 24 | rgb, true);
                 }
-                x += font.width(glyph);
+                x += font.width(glyph) + tracking;
             }
             pose.popPose();
         }

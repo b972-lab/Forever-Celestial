@@ -9,7 +9,14 @@ final class Sanctuary {
     static final int FLOOR = 80;
 
     static void build(ServerLevel world) {
-        if (world.getBlockState(new BlockPos(0, FLOOR - 3, 0)).is(Blocks.LODESTONE)) return;
+        BlockPos revision = new BlockPos(0, FLOOR - 4, 0);
+        if (world.getBlockState(revision).is(Blocks.LODESTONE)) return;
+        if (!world.getBlockState(new BlockPos(0, FLOOR - 3, 0)).is(Blocks.LODESTONE)) buildFoundation(world);
+        buildApse(world);
+        place(world, 0, FLOOR - 4, 0, Blocks.LODESTONE);
+    }
+
+    private static void buildFoundation(ServerLevel world) {
         for (int x = -36; x <= 36; x++) {
             for (int z = -36; z <= 36; z++) {
                 double radius = Math.hypot(x, z);
@@ -82,6 +89,58 @@ final class Sanctuary {
             }
         }
         place(world, 0, FLOOR - 3, 0, Blocks.LODESTONE);
+    }
+
+    private static void buildApse(ServerLevel world) {
+        // The worn processional inlay is flush with the combat floor.
+        for (int x = -20; x <= 20; x++) {
+            for (int z = -20; z <= 20; z++) {
+                double radius = Math.hypot(x, z);
+                int diamond = Math.abs(x) + Math.abs(z);
+                if (radius < 18 && (diamond == 8 || diamond == 19
+                        || Math.abs(radius - 13.5) < .42)) {
+                    place(world, x, FLOOR - 1, z, diamond == 8 ? Blocks.GILDED_BLACKSTONE
+                            : Blocks.POLISHED_TUFF);
+                }
+            }
+        }
+
+        // A stepped, open-backed apse frames the boss from the entrance.
+        for (int x = -12; x <= 12; x++) {
+            for (int z = -25; z <= -20; z++) {
+                if (Math.abs(x) + z > -11) continue;
+                place(world, x, FLOOR, z, Blocks.POLISHED_BLACKSTONE_BRICKS);
+                if (z <= -22) place(world, x, FLOOR + 1, z, Blocks.CHISELED_TUFF_BRICKS);
+            }
+        }
+        for (int side : new int[]{-1, 1}) {
+            for (int y = 1; y <= 12; y++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    int x = side * 10 + dx;
+                    place(world, x, FLOOR + y, -24, y % 4 == 0 ? Blocks.CHISELED_TUFF_BRICKS
+                            : Blocks.DEEPSLATE_BRICKS);
+                    place(world, x, FLOOR + y, -23, dx == 0 ? Blocks.QUARTZ_PILLAR
+                            : Blocks.POLISHED_BLACKSTONE);
+                }
+            }
+            for (int step = 0; step < 11; step++) {
+                if ((side == -1 && step >= 8) || (side == 1 && step == 10)) continue;
+                int x = side * (10 - step);
+                int archHeight = 12 + (int) Math.round(7 * Math.sqrt(1 - Math.pow((10 - step) / 10.0, 2)));
+                for (int dy = -1; dy <= 1; dy++) {
+                    place(world, x, FLOOR + archHeight + dy, -24, Blocks.DEEPSLATE_BRICKS);
+                    place(world, x, FLOOR + archHeight + dy, -23, dy == 0
+                            ? Blocks.QUARTZ_BRICKS : Blocks.POLISHED_BLACKSTONE);
+                }
+            }
+            for (int n = 0; n < 4; n++) {
+                int x = side * (5 + n * 3);
+                int z = -22 + n;
+                place(world, x, FLOOR + 1, z, Blocks.CUT_COPPER);
+                place(world, x, FLOOR + 2, z, Blocks.OCHRE_FROGLIGHT);
+                place(world, x, FLOOR + 3, z, Blocks.POLISHED_BLACKSTONE_SLAB);
+            }
+        }
     }
 
     private static void place(ServerLevel world, int x, int y, int z, Block block) {

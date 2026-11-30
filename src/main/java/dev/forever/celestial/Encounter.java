@@ -146,7 +146,7 @@ final class Encounter {
             player.teleportTo(world, (index++ - (players.size() - 1) * .5) * 2, Sanctuary.FLOOR, 10, 180, 0);
         }
         // Give both clients and the server time to stream the sanctuary before the first shot.
-        active.clock = System.nanoTime() + 2_000_000_000L;
+        active.clock = System.nanoTime() + 3_000_000_000L;
         return 1;
     }
 

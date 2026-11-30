@@ -1,10 +1,12 @@
 # Forever Celestial
 
-Version `0.1.0-cinematic-preview` is an original 38-second boss encounter for Minecraft Java 1.21.1, NeoForge 21.1.267 and Java 21. The procedural rig is rendered directly by Minecraft and has no GeckoLib or shader-pack dependency.
+Version `0.2.0-cinematic-preview` is an original 38-second boss encounter for Minecraft Java 1.21.1, NeoForge 21.1.267 and Java 21. The procedural rig is rendered directly by Minecraft and has no GeckoLib or shader-pack dependency.
+
+The 0.2 preview adds a fractured cathedral arch, copper lanterns, an eclipse corona in world space, engraved armor, articulated wing feathers, and new entrance and finale camera cuts. The sweep leaves a tapered crescent and the shockwave has a distinct two-band edge. Existing sanctuaries receive the additional architecture the next time an encounter starts.
 
 ## Install and play
 
-1. Install NeoForge 21.1.267 for Minecraft 1.21.1. Put the preview JAR in `mods/` on the client and on the dedicated server, if used.
+1. Install NeoForge 21.1.267 for Minecraft 1.21.1. Replace any older Forever Celestial JAR in `mods/` with the preview JAR on the client and on the dedicated server, if used.
 2. Launch with Java 21. For multiplayer, every participant needs the same mod.
 3. Equip a shield and a melee weapon in Survival and run `/celestial start` as an operator in a disposable test world. The command transports participants to a separate sanctuary dimension and returns them when the sequence concludes.
 4. Press **F8** to skip the local camera override and regain the normal HUD. The encounter clock continues for all participants.
@@ -49,7 +51,7 @@ Audio is replaceable via a client resource pack for Minecraft 1.21.1 (pack forma
 ## Source assets and build
 
 - `CelestialRenderer.java` contains the editable mesh geometry, material assignments and hierarchical motion curves. The source is procedural Java geometry.
-- `assets/forever_celestial/textures/entity/armor.png` holds its four material strips.
+- `assets/forever_celestial/textures/entity/armor.png` holds its four material strips. Regenerate it with `tools/generate_armor.py` and Pillow.
 - `Sanctuary.java` contains the editable arena build recipe. `data/forever_celestial/dimension/sanctuary.json` registers the isolated world.
 - `tools/generate_audio.py` regenerates the score and temporary voice with Python and FFmpeg.
 - `CUES.md` describes the original provisional cue sheet.
@@ -63,5 +65,5 @@ From a Java 21 JDK, run `./gradlew build` or `gradlew.bat build`. The JAR is in 
 - The authored rig covers this slice's hover, reveal, weapon, wing, strike and final poses. It has no standalone Blockbench model or full animation library.
 - The server schedules cues from monotonic time and resolves hit tests on server ticks. Clients start audio when the start packet arrives and timestamp received presentation events locally. Startup latency and audio device latency remain, and a seek skips score playback until replay.
 - Participants cannot join an active sequence. Disconnecting participants are restored on rejoin, and dead participants leave the encounter. Vanilla death rules apply.
-- The frame effect is luminance-based and the boss uses deliberately dark lighting during the silhouette. It has no per-object mask. The preview has no persistent afterimages or animated arena structures.
+- The frame effect is luminance-based and the boss uses deliberately dark lighting during the silhouette. It has no per-object mask. The preview has no persistent afterimages or animated block structures.
 - Forever World's specific mod list, shader-loader interoperability, and production deployment have not been validated.

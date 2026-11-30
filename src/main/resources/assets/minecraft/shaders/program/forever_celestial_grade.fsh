@@ -1,6 +1,8 @@
 #version 150
 uniform sampler2D DiffuseSampler;
 uniform float Pulse;
+uniform float Grade;
+uniform vec2 OutSize;
 uniform float Silhouette;
 uniform float Eclipse;
 in vec2 texCoord;
@@ -21,8 +23,16 @@ void main() {
     float sky = smoothstep(0.008, 0.036, raw.b - raw.g) * (1.0 - smoothstep(0.15, 0.30, value));
     crimson = mix(crimson, vec3(0.37, 0.014, 0.043) * (1.35 - radius * 0.83), sky);
     crimson += vec3(0.42, 0.30, 0.17) * smoothstep(0.64, 0.92, value);
-    vec3 result = mix(raw, crimson, Silhouette);
-    result = mix(result, vec3(value * 1.08, value, value * 1.12), Eclipse);
+    // Controlled highlight spill softens geometry edges without lifting the black floor.
+    vec2 blurRadius = vec2(3.5) / OutSize;
+    vec3 spill = max(vec3(0.0), texture(DiffuseSampler, uv + blurRadius).rgb - 0.39)
+               + max(vec3(0.0), texture(DiffuseSampler, uv - blurRadius).rgb - 0.39)
+               + max(vec3(0.0), texture(DiffuseSampler, uv + blurRadius * vec2(-1.0, 1.0)).rgb - 0.39)
+               + max(vec3(0.0), texture(DiffuseSampler, uv + blurRadius * vec2(1.0, -1.0)).rgb - 0.39);
+    vec3 amber = raw * vec3(1.09, 0.98, 0.91) * (1.0 - 0.39 * smoothstep(0.26, 0.72, radius));
+    amber += spill * vec3(0.18, 0.13, 0.09);
+    vec3 result = mix(mix(raw, amber, Grade), crimson + spill * 0.11, Silhouette);
+    result = mix(result, vec3(value * 1.04, value * 1.06, value * 1.11) + spill * 0.10, Eclipse);
     float rays = pow(max(0.0, sin(atan(delta.y, delta.x) * 96.0 + radius * 7.0)), 18.0);
     result = mix(result, vec3(1.0 - value), pow(Pulse, 4.0) * 0.68);
     result += vec3(0.39, 0.13, 0.21) * rays * smoothstep(0.28, 0.73, radius) * Pulse;

@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import org.joml.Vector3f;
 
 final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial> {
@@ -40,6 +41,13 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
         light = stencil ? 0 : light;
         var out = buffers.getBuffer(RenderType.entityCutoutNoCull(ARMOR));
         pose.pushPose();
+        // The corona belongs to the sanctuary, including when the boss lunges.
+        pose.pushPose();
+        pose.translate(-Mth.lerp(partial, entity.xOld, entity.getX()),
+                Sanctuary.FLOOR + 8.7 - Mth.lerp(partial, entity.yOld, entity.getY()),
+                -27.5 - Mth.lerp(partial, entity.zOld, entity.getZ()));
+        corona(out, pose, time, eclipse);
+        pose.popPose();
         pose.mulPose(Axis.YP.rotationDegrees(-yaw));
         if (windup >= 0 && windup < 1.5 && CinematicClient.impact < CinematicClient.attackAt) {
             switch (CinematicClient.attack) {
@@ -55,9 +63,19 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
             }
         }
         if (CinematicClient.attack.equals("ring") && strike > 0 && strike < 21.0 / 13) {
-            groundArc(out, pose, (float) (strike * 13), .18f, 0, Math.PI * 2, glow);
+            float radius = (float) (strike * 13);
+            groundArc(out, pose, radius, .23f, 0, Math.PI * 2, glow);
+            groundArc(out, pose, Math.max(0, radius - .24f), .07f, 0, Math.PI * 2, IVORY);
+            for (int i = 0; i < 32 && radius > 1.1f; i++) {
+                double angle = i * Math.PI / 16;
+                Point base = groundPoint(radius - .25f, angle);
+                Point tip = p(base.x * 1.025f, .14f + (i % 4) * .11f, base.z * 1.025f);
+                face(out, pose, LightTexture.FULL_BRIGHT, glow,
+                        groundPoint(radius - .68f, angle - .021), base, tip, tip);
+            }
         }
-        pose.translate(0, .14 + Math.sin(time * 2.3) * .10 + (eclipse ? .42 : 0), 0);
+        double ascent = eclipse ? ease((time - 32) / 1.5) : 0;
+        pose.translate(0, .14 + Math.sin(time * 2.3) * .10 + ascent * .86, 0);
 
         // Articulated blackened plate, with a narrow waist and outward-canted pauldrons.
         for (int side : new int[]{-1, 1}) {
@@ -77,7 +95,16 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
                 p(.25f, 1.63f, .20f), p(-.25f, 1.63f, .20f), -.55f);
         blade(out, pose, light, GOLD, p(-.47f, 2.39f, .30f), p(.47f, 2.39f, .30f),
                 p(.04f, 1.97f, .29f), p(-.04f, 1.97f, .29f), -.03f);
-        box(out, pose, LightTexture.FULL_BRIGHT, glow, -.063f, 2.01f, .30f, .063f, 2.34f, .35f);
+        for (int side : new int[]{-1, 1}) {
+            for (int rib = 0; rib < 3; rib++) {
+                float y = 2.23f - rib * .15f;
+                float outer = side * (.44f - rib * .054f);
+                blade(out, pose, light, GOLD, p(side * .12f,y,.31f), p(outer,y+.12f,.32f),
+                        p(outer,y+.067f,.33f), p(side * .12f,y-.052f,.33f), -.026f);
+            }
+        }
+        blade(out, pose, LightTexture.FULL_BRIGHT, glow, p(0,2.42f,.37f), p(.092f,2.23f,.38f),
+                p(0,2.01f,.37f), p(-.092f,2.23f,.38f), -.046f);
 
         pose.pushPose();
         pose.translate(0, 2.47, 0);
@@ -85,6 +112,10 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
         box(out, pose, light, ARMOR_SLOT, -.255f, 0, -.24f, .255f, .62f, .23f);
         blade(out, pose, light, GOLD, p(-.25f, .60f, .245f), p(.25f, .60f, .245f),
                 p(.16f, .23f, .34f), p(-.16f, .23f, .34f), -.09f);
+        for (int side : new int[]{-1, 1}) {
+            blade(out, pose, light, GOLD, p(side * .10f,.54f,.34f), p(side * .24f,.76f,.19f),
+                    p(side * .32f,.71f,.14f), p(side * .24f,.44f,.29f), -.14f);
+        }
         box(out, pose, LightTexture.FULL_BRIGHT, glow, -.214f, .355f, .333f, -.055f, .388f, .351f);
         box(out, pose, LightTexture.FULL_BRIGHT, glow, .055f, .355f, .333f, .214f, .388f, .351f);
         pose.popPose();
@@ -114,19 +145,27 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
 
             pose.pushPose();
             pose.translate(side * .41, 2.31, -.26);
-            double unfold = wings ? Math.min(1, Math.max(0, (time - 10) / .72)) : 0;
+            double unfold = wings ? ease((time - 10) / .72) : 0;
+            unfold += ascent * .28;
             pose.mulPose(Axis.YP.rotationDegrees((float) (side * (64 - unfold * 53 + 7 * Math.sin(time * 4)))));
             pose.mulPose(Axis.ZP.rotationDegrees((float) (side * (-44 + unfold * 60))));
             for (int feather = 0; feather < 7; feather++) {
                 float x = side * (.15f + .155f * feather);
                 float y = .77f - feather * .235f;
-                float tip = side * (2.82f - feather * .13f);
+                float tip = side * (3.32f - feather * .18f);
+                float needle = .72f - feather * .09f;
+                pose.pushPose();
+                pose.mulPose(Axis.YP.rotationDegrees((float) (side * (feather - 3)
+                        * (2.6 + Math.sin(time * 2.1 - feather * .37) * 1.4))));
                 blade(out, pose, stencil ? 0 : light, ARMOR_SLOT,
                         p(x,y,.09f), p(side * 1.36f,y+.34f,.035f),
-                        p(tip,y+.60f,-.035f), p(side * 1.22f,y-.22f,-.055f), -.1f);
+                        p(tip,y+needle,-.035f), p(side * 1.22f,y-.22f,-.055f), -.1f);
                 blade(out, pose, LightTexture.FULL_BRIGHT, glow,
                         p(x,y+.019f,.105f), p(side * 1.34f,y+.32f,.06f),
-                        p(tip,y+.60f,-.029f), p(side * 1.31f,y+.27f,.06f), -.018f);
+                        p(tip,y+needle,-.029f), p(side * 1.31f,y+.27f,.06f), -.018f);
+                blade(out, pose, light, GOLD, p(x,y,.12f), p(side * 1.06f,y+.23f,.11f),
+                        p(side * 1.31f,y+.19f,.083f), p(side * .42f,y-.13f,.11f), -.025f);
+                pose.popPose();
             }
             pose.popPose();
         }
@@ -142,7 +181,7 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
         }
         pose.popPose();
 
-        if (strike >= 0 && strike < .32) {
+        if (strike >= 0 && strike < .42 && CinematicClient.attack.equals("sweep")) {
             pose.translate(0, 1.66, .33);
             pose.mulPose(Axis.ZP.rotationDegrees(-19));
             double start = -1.4 + strike * 4;
@@ -150,12 +189,45 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
                 double a = start + i * .15;
                 double b = a + .15;
                 float radius = (float) (2.1 + strike * 3);
-                blade(out, pose, LightTexture.FULL_BRIGHT, i > 10 ? IVORY : glow,
-                        sweep(radius,a), sweep(radius,b), sweep(radius-.053f,b), sweep(radius-.053f,a), -.015f);
+                float thickness = (float) (.43 * Math.sin(Math.PI * (i + .5) / 15) * (1 - strike / .42));
+                face(out, pose, LightTexture.FULL_BRIGHT, glow,
+                        sweep(radius,a), sweep(radius,b), sweep(radius-thickness,b), sweep(radius-thickness,a));
+                face(out, pose, LightTexture.FULL_BRIGHT, IVORY,
+                        sweep(radius+.035f,a), sweep(radius+.035f,b), sweep(radius,b), sweep(radius,a));
             }
         }
         pose.popPose();
         super.render(entity, yaw, partial, pose, buffers, light);
+    }
+
+    private static double ease(double progress) {
+        double x = Mth.clamp(progress, 0, 1);
+        return x * x * (3 - 2 * x);
+    }
+
+    private static void corona(VertexConsumer out, PoseStack pose, double time, boolean eclipse) {
+        int material = eclipse ? IVORY : GOLD;
+        int full = LightTexture.FULL_BRIGHT;
+        float radius = 5.85f;
+        for (int i = 0; i < 72; i++) {
+            double a = i * Math.PI / 36;
+            double b = a + Math.PI / 36;
+            face(out, pose, 0, ARMOR_SLOT, p(0,0,0), ring(radius,a), ring(radius,b), ring(radius,b));
+            float width = .11f + (float) (.13 * Math.pow(Math.max(0, Math.cos(a - time * .18)), 5));
+            face(out, pose, full, material, ring(radius,a), ring(radius,b),
+                    ring(radius-width,b), ring(radius-width,a));
+            if ((i / 5) % 3 != 1) {
+                face(out, pose, full, eclipse ? GOLD : RED, ring(radius+.40f,a), ring(radius+.40f,b),
+                        ring(radius+.349f,b), ring(radius+.349f,a));
+            }
+        }
+        for (int i = 0; i < 18; i++) {
+            double a = i * Math.PI / 9 + time * (eclipse ? -.17 : .075);
+            float outer = radius + .65f + (i % 3) * .47f;
+            double span = .018 + (i % 3) * .012;
+            face(out, pose, full, material, ring(outer,a-span), ring(outer+.52f,a),
+                    ring(outer,a+span), ring(outer-.25f,a));
+        }
     }
 
     private static Point p(float x, float y, float z) { return new Point(x, y, z); }
