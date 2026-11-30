@@ -1,8 +1,8 @@
 # Forever Celestial
 
-Version `0.2.0-cinematic-preview` is an original 38-second boss encounter for Minecraft Java 1.21.1, NeoForge 21.1.267 and Java 21. The procedural rig is rendered directly by Minecraft and has no GeckoLib or shader-pack dependency.
+Version `0.3.0-combat-preview` is an original 38-second boss encounter for Minecraft Java 1.21.1, NeoForge 21.1.267 and Java 21. The procedural rig is rendered directly by Minecraft and has no GeckoLib or shader-pack dependency.
 
-The 0.2 preview adds a fractured cathedral arch, copper lanterns, an eclipse corona in world space, engraved armor, articulated wing feathers, and new entrance and finale camera cuts. The sweep leaves a tapered crescent and the shockwave has a distinct two-band edge. Existing sanctuaries receive the additional architecture the next time an encounter starts.
+The combat preview gives each attack a different tell and recovery pose. The sweep twists through a wide crescent. The slam lifts the boss as sparks spiral upward, then sends a low shockwave across the floor. The dash travels the length of its marked lane with a trailing wake. A timed shield parry interrupts the dash and creates a longer opening to counterattack.
 
 ## Install and play
 
@@ -11,7 +11,7 @@ The 0.2 preview adds a fractured cathedral arch, copper lanterns, an eclipse cor
 3. Equip a shield and a melee weapon in Survival and run `/celestial start` as an operator in a disposable test world. The command transports participants to a separate sanctuary dimension and returns them when the sequence concludes.
 4. Press **F8** to skip the local camera override and regain the normal HUD. The encounter clock continues for all participants.
 
-Read the gold floor markings. Back out of the sweep, sidestep the parallel lunge lines, and jump as the advancing shockwave reaches you. To parry, face the attacker and begin raising a shield just before a sweep or lunge hits. The shield must have entered Minecraft's blocking state, and the use duration must be at most 13 ticks. Hit the boss during its recovery. Health scales with the initial participant count.
+Read the gold floor markings. Back out of the sweep, sidestep the parallel lunge lines, and jump as the advancing shockwave reaches you. To parry, face the attacker and begin raising a shield just before the blade reaches you. The shield must have entered Minecraft's blocking state, and the use duration must be at most 13 ticks. Hit the boss during its recovery. Health scales with the initial participant count.
 
 ## Operator commands
 
@@ -62,7 +62,7 @@ From a Java 21 JDK, run `./gradlew build` or `gradlew.bat build`. The JAR is in 
 ## Current limits
 
 - The reference video was absent. Its frame analysis and reference-accurate timing remain open.
-- The authored rig covers this slice's hover, reveal, weapon, wing, strike and final poses. It has no standalone Blockbench model or full animation library.
+- The authored rig covers this slice's hover, reveal, weapon, wing, attack and final poses. It has no standalone Blockbench model or full animation library.
 - The server schedules cues from monotonic time and resolves hit tests on server ticks. Clients start audio when the start packet arrives and timestamp received presentation events locally. Startup latency and audio device latency remain, and a seek skips score playback until replay.
 - Participants cannot join an active sequence. Disconnecting participants are restored on rejoin, and dead participants leave the encounter. Vanilla death rules apply.
 - The frame effect is luminance-based and the boss uses deliberately dark lighting during the silhouette. It has no per-object mask. The preview has no persistent afterimages or animated block structures.

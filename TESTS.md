@@ -1,5 +1,9 @@
 # Preview test report
 
+## 0.3.0 combat preview
+
+The packaged build completed the encounter in integrated Minecraft on NeoForge 21.1.267 and restored the exact entry coordinates. The game rendered the sweep, the suspended slam and its wave, and the dash wake. With natural regeneration disabled, the dash dealt 7 damage to a player in its marked lane. A lateral dodge kept the player's health at 20. Timed shield raises stopped the boss partway down the lane in two attempts. Dedicated multiplayer remains unverified for this build.
+
 ## 0.2.0 cinematic preview
 
 The packaged JAR was loaded in Minecraft Java 1.21.1 with NeoForge 21.1.267 and Java 21. An existing 0.1 sanctuary received the new architecture on encounter start. A complete single-player run showed the opening close-up, crimson wing reveal, attack telegraphs and effects, and closing ascent. The timeline reported idle after the finale. The capture includes actual game audio from OpenAL. The pass was tested with the default reduced-flashing setting and Mesa software rendering. Dedicated multiplayer was tested on 0.1; this pass did not repeat that test.

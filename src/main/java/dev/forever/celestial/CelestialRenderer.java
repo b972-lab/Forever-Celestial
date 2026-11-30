@@ -33,6 +33,14 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
         double time = CinematicClient.time();
         double strike = time - CinematicClient.impact;
         double windup = time - CinematicClient.attackAt;
+        double parry = time - CinematicClient.parriedAt;
+        String attack = CinematicClient.attack;
+        boolean winding = windup >= 0 && windup < Attack.WINDUP && CinematicClient.attackAt > CinematicClient.impact;
+        double charge = winding ? ease(windup / Attack.WINDUP) : 0;
+        double recoil = strike >= 0 ? 1 - ease(strike / .85) : 0;
+        double stagger = parry >= 0 ? 1 - ease(parry / .74) : 0;
+        double dash = attack.equals("lunge") && strike >= 0 && strike < Attack.DASH_DURATION && stagger == 0
+                ? 1 : 0;
         boolean eclipse = CinematicClient.form.equals("eclipse");
         boolean armed = !CinematicClient.form.isEmpty();
         boolean wings = eclipse || time >= 10;
@@ -49,21 +57,24 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
         corona(out, pose, time, eclipse);
         pose.popPose();
         pose.mulPose(Axis.YP.rotationDegrees(-yaw));
-        if (windup >= 0 && windup < 1.5 && CinematicClient.impact < CinematicClient.attackAt) {
+        if (winding) {
             switch (CinematicClient.attack) {
-                case "sweep" -> groundArc(out, pose, 6, .085f, -Math.PI / 2, Math.PI / 2, GOLD);
-                case "ring" -> groundArc(out, pose, 2.8f, .085f, 0, Math.PI * 2, GOLD);
+                case "sweep" -> groundArc(out, pose, (float) Attack.SWEEP_RADIUS, .085f, -Math.PI / 2, Math.PI / 2, GOLD);
+                case "ring" -> {
+                    groundArc(out, pose, 2.8f, .085f, 0, Math.PI * 2, GOLD);
+                    groundArc(out, pose, (float) (2.8 - 2.55 * charge), .085f, 0, Math.PI * 2, RED);
+                }
                 case "lunge" -> {
                     for (int side : new int[]{-1, 1}) {
-                        float x = side * 1.7f;
+                        float x = side * (float) Attack.DASH_WIDTH;
                         box(out, pose, LightTexture.FULL_BRIGHT, GOLD, x-.045f, .05f, 0,
-                                x+.045f, .073f, 17);
+                                x+.045f, .073f, (float) Attack.DASH_DISTANCE);
                     }
                 }
             }
         }
-        if (CinematicClient.attack.equals("ring") && strike > 0 && strike < 21.0 / 13) {
-            float radius = (float) (strike * 13);
+        if (CinematicClient.attack.equals("ring") && strike > 0 && strike < Attack.WAVE_DISTANCE / Attack.WAVE_SPEED) {
+            float radius = (float) (strike * Attack.WAVE_SPEED);
             groundArc(out, pose, radius, .23f, 0, Math.PI * 2, glow);
             groundArc(out, pose, Math.max(0, radius - .24f), .07f, 0, Math.PI * 2, IVORY);
             for (int i = 0; i < 32 && radius > 1.1f; i++) {
@@ -74,14 +85,21 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
                         groundPoint(radius - .68f, angle - .021), base, tip, tip);
             }
         }
+        pose.pushPose();
         double ascent = eclipse ? ease((time - 32) / 1.5) : 0;
-        pose.translate(0, .14 + Math.sin(time * 2.3) * .10 + ascent * .86, 0);
+        double lift = attack.equals("ring") ? charge * 2.65 + 2.65 * (1 - ease(strike < 0 ? 1 : strike / .16)) : 0;
+        double crouch = attack.equals("lunge") ? .37 * (charge + dash) : attack.equals("sweep") ? .17 * charge : 0;
+        pose.translate(0, .14 + Math.sin(time * 2.3) * .10 + ascent * .86 + lift - crouch, 0);
+        pose.translate(0, 1.45, 0);
+        pose.mulPose(Axis.XP.rotationDegrees((float) (dash * 48 + recoil * 17 - stagger * 26)));
+        if (attack.equals("sweep")) pose.mulPose(Axis.YP.rotationDegrees((float) (-67 * charge + 83 * recoil)));
+        pose.translate(0, -1.45, 0);
 
         // Articulated blackened plate, with a narrow waist and outward-canted pauldrons.
         for (int side : new int[]{-1, 1}) {
             pose.pushPose();
             pose.translate(side * .23, 1.43, 0);
-            pose.mulPose(Axis.XP.rotationDegrees((float) Math.sin(time * 2.0 + side) * 5));
+            pose.mulPose(Axis.XP.rotationDegrees((float) (Math.sin(time * 2.0 + side) * 5 + side * 32 * dash + lift * 11)));
             box(out, pose, light, ARMOR_SLOT, -.16f, -.69f, -.16f, .16f, .02f, .17f);
             box(out, pose, light, GOLD, -.18f, -.42f, .165f, .18f, -.37f, .217f);
             pose.translate(0, -.67, .01);
@@ -123,10 +141,13 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
         for (int side : new int[]{-1, 1}) {
             pose.pushPose();
             pose.translate(side * .65, 2.35, 0);
-            float swing = side == -1 ? (float) (windup >= 0 && windup < 1.5 ? -59 * windup / 1.5
-                    : strike >= 0 && strike < .58 ? 105 * Math.exp(-strike * 6) : -13) : -6;
-            pose.mulPose(Axis.ZP.rotationDegrees(side * 21 + (side == -1 && strike >= 0 && strike < .48
-                    ? (float) (-105 * Math.exp(-strike * 5)) : 0)));
+            float swing = switch (attack) {
+                case "ring" -> (float) (-146 * charge + 82 * recoil);
+                case "lunge" -> (float) (side == -1 ? -76 * charge - 103 * dash : 49 * dash);
+                default -> (float) (side == -1 ? -60 * charge + 92 * recoil : 26 * charge);
+            };
+            double sweepArm = attack.equals("sweep") && side == -1 ? 66 * charge - 114 * recoil : 0;
+            pose.mulPose(Axis.ZP.rotationDegrees((float) (side * (21 + stagger * 55) + sweepArm)));
             pose.mulPose(Axis.XP.rotationDegrees(swing));
             blade(out, pose, light, ARMOR_SLOT, p(-.26f,.02f,.24f), p(.26f,.26f,.24f),
                     p(.29f,-.28f,.24f), p(-.24f,-.37f,.24f), -.5f);
@@ -147,8 +168,8 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
             pose.translate(side * .41, 2.31, -.26);
             double unfold = wings ? ease((time - 10) / .72) : 0;
             unfold += ascent * .28;
-            pose.mulPose(Axis.YP.rotationDegrees((float) (side * (64 - unfold * 53 + 7 * Math.sin(time * 4)))));
-            pose.mulPose(Axis.ZP.rotationDegrees((float) (side * (-44 + unfold * 60))));
+            pose.mulPose(Axis.YP.rotationDegrees((float) (side * (64 - unfold * 53 + 42 * dash - 19 * charge + 7 * Math.sin(time * 4)))));
+            pose.mulPose(Axis.ZP.rotationDegrees((float) (side * (-44 + unfold * 60 - 34 * dash + 24 * stagger))));
             for (int feather = 0; feather < 7; feather++) {
                 float x = side * (.15f + .155f * feather);
                 float y = .77f - feather * .235f;
@@ -197,7 +218,59 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
             }
         }
         pose.popPose();
+        if (CinematicClient.effectAmount > 0) {
+            drawAttackFx(buffers.getBuffer(RenderType.entityTranslucent(ARMOR)), pose,
+                    attack, charge, strike, parry, stagger);
+        }
+        pose.popPose();
         super.render(entity, yaw, partial, pose, buffers, light);
+    }
+
+    private static void drawAttackFx(VertexConsumer out, PoseStack pose, String attack,
+                                     double charge, double strike, double parry, double stagger) {
+        if (attack.equals("ring") && charge > 0) {
+            for (int i = 0; i < 28; i++) {
+                double a = i * Math.PI / 14 + charge * 5;
+                float r = (float) (4.3 - 3.6 * charge);
+                float y = (float) (.28 + charge * (1.4 + (i % 5) * .41));
+                Point p = p((float) (r * Math.cos(a)), y, (float) (r * Math.sin(a)));
+                spark(out, pose, p, .09f, .56f, i % 3 == 0 ? IVORY : GOLD, .58);
+            }
+        }
+        if (attack.equals("lunge") && strike >= 0 && strike < .72 && stagger == 0) {
+            float length = (float) (8 * Math.min(1, strike * 7));
+            for (int i = 0; i < 9; i++) {
+                float x = (i - 4) * .27f;
+                float y = .60f + (i % 3) * .46f;
+                face(out, pose, LightTexture.FULL_BRIGHT, i % 3 == 0 ? IVORY : RED,
+                        p(x, y, .65f), p(x + .11f, y + .17f, -.4f),
+                        p(x * .76f, y + .06f, -length - i * .14f), p(x, y, .65f),
+                        opacity((1 - strike / .72) * .72));
+            }
+        }
+        if ((strike >= 0 && strike < .60 && attack.equals("ring")) || (parry >= 0 && parry < .62)) {
+            double age = stagger > 0 ? parry : strike;
+            for (int i = 0; i < 26; i++) {
+                double a = i * Math.PI / 13;
+                float r = (float) (.4 + age * (3.5 + i % 5));
+                float y = (float) ((stagger > 0 ? 1.45 : .06) + Math.sin(age * 4) * (.35 + (i % 4) * .19));
+                spark(out, pose, p((float) (r * Math.cos(a)), y, (float) (r * Math.sin(a))),
+                        .08f, (float) (.38 - age * .31), stagger > 0 ? GOLD : RED, 1 - age / .62);
+            }
+        }
+    }
+
+    private static void spark(VertexConsumer out, PoseStack pose, Point center, float width, float height,
+                              int material, double alpha) {
+        Point a = p(center.x, center.y + height, center.z);
+        Point b = p(center.x + width, center.y, center.z);
+        Point c = p(center.x, center.y - height, center.z);
+        Point d = p(center.x - width, center.y, center.z);
+        face(out, pose, LightTexture.FULL_BRIGHT, material, a,b,c,d, opacity(alpha));
+    }
+
+    private static int opacity(double alpha) {
+        return ((int) (255 * Mth.clamp(alpha, 0, 1) * CinematicClient.effectAmount) << 24) | 0xffffff;
     }
 
     private static double ease(double progress) {
@@ -273,20 +346,25 @@ final class CelestialRenderer extends EntityRenderer<ForeverCelestial.Celestial>
     }
 
     private static void face(VertexConsumer out, PoseStack pose, int light, int material, Point a, Point b, Point c, Point d) {
+        face(out, pose, light, material, a,b,c,d, -1);
+    }
+
+    private static void face(VertexConsumer out, PoseStack pose, int light, int material,
+                             Point a, Point b, Point c, Point d, int color) {
         Vector3f normal = new Vector3f(b.x-a.x, b.y-a.y, b.z-a.z)
                 .cross(new Vector3f(c.x-a.x, c.y-a.y, c.z-a.z));
         if (normal.lengthSquared() < 1e-10f) return;
         normal.normalize();
         float u = (.5f + material * 8) / 32;
         var matrix = pose.last();
-        vertex(out,matrix,light,a,u,.02f,normal);
-        vertex(out,matrix,light,b,u+.22f,.02f,normal);
-        vertex(out,matrix,light,c,u+.22f,.98f,normal);
-        vertex(out,matrix,light,d,u,.98f,normal);
+        vertex(out,matrix,light,a,u,.02f,normal,color);
+        vertex(out,matrix,light,b,u+.22f,.02f,normal,color);
+        vertex(out,matrix,light,c,u+.22f,.98f,normal,color);
+        vertex(out,matrix,light,d,u,.98f,normal,color);
     }
 
-    private static void vertex(VertexConsumer out, PoseStack.Pose matrix, int light, Point p, float u, float v, Vector3f n) {
-        out.addVertex(matrix, p.x, p.y, p.z).setColor(-1).setUv(u,v)
+    private static void vertex(VertexConsumer out, PoseStack.Pose matrix, int light, Point p, float u, float v, Vector3f n, int color) {
+        out.addVertex(matrix, p.x, p.y, p.z).setColor(color).setUv(u,v)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(matrix,n.x,n.y,n.z);
     }
 }

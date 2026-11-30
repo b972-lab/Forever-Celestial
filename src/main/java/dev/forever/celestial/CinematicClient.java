@@ -29,6 +29,8 @@ public final class CinematicClient {
     static String attack = "";
     static double attackAt = -100;
     static double impact = -100;
+    static double parriedAt = -100;
+    static float effectAmount = .8f;
     private static long clock;
     private static double offset;
     private static double end;
@@ -58,6 +60,7 @@ public final class CinematicClient {
                 LogUtils.getLogger().warn("Could not load Celestial client preferences", exception);
             }
         }
+        effectAmount = amount("effects", .8f);
     }
 
     private boolean enabled(String name, boolean fallback) {
@@ -101,13 +104,27 @@ public final class CinematicClient {
             case "warn" -> {
                 attack = signal.value();
                 attackAt = time();
+                float pitch = switch (attack) {
+                    case "ring" -> .55f;
+                    case "lunge" -> 1.45f;
+                    default -> .96f;
+                };
+                audio.play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, pitch, .40f));
+            }
+            case "feint" -> {
+                attack = "";
+                attackAt = -100;
             }
             case "hit" -> {
                 impact = time();
-                audio.play(SimpleSoundInstance.forUI(SoundEvents.TRIDENT_THUNDER.value(), .8f, .22f));
+                switch (attack) {
+                    case "lunge" -> audio.play(SimpleSoundInstance.forUI(SoundEvents.PLAYER_ATTACK_SWEEP, .66f, .90f));
+                    case "ring" -> audio.play(SimpleSoundInstance.forUI(SoundEvents.TRIDENT_THUNDER.value(), .65f, .48f));
+                    default -> audio.play(SimpleSoundInstance.forUI(SoundEvents.PLAYER_ATTACK_SWEEP, .92f, .85f));
+                }
             }
             case "parry" -> {
-                impact = time();
+                parriedAt = time();
                 word = "PARRIED";
                 wordAt = time();
                 audio.play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, 1.55f, .8f));
@@ -138,7 +155,7 @@ public final class CinematicClient {
         word = "";
         form = "";
         attack = "";
-        impact = attackAt = -100;
+        impact = attackAt = parriedAt = -100;
         if (chain != null) {
             chain.close();
             chain = null;

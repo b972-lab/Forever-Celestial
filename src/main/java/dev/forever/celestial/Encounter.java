@@ -38,6 +38,22 @@ final class Encounter {
     private double vulnerabilityEnds;
     private double waveStart = -10;
     private double previousWaveRadius;
+    private double warningStart;
+    private Dash dash;
+
+    private static final class Dash {
+        final Vec3 origin;
+        final Vec3 direction;
+        final double start;
+        final Set<UUID> hit = new HashSet<>();
+        double travelled;
+
+        Dash(Vec3 origin, Vec3 direction, double start) {
+            this.origin = origin;
+            this.direction = direction;
+            this.start = start;
+        }
+    }
     private int next;
     private boolean debug;
     private boolean started;
@@ -238,6 +254,7 @@ final class Encounter {
         warning = "";
         vulnerabilityEnds = 0;
         waveStart = -10;
+        dash = null;
         boss.moveTo(0, Sanctuary.FLOOR, 0, 0, 0);
         send(server, "seek", Double.toString(timeline.duration()), offset);
         String form = "";
@@ -264,7 +281,9 @@ final class Encounter {
         while (next < timeline.cues().size() && timeline.cues().get(next).time() <= now) {
             var cue = timeline.cues().get(next++);
             if (cue.type().equals("warn")) {
+                dash = null;
                 warning = cue.value();
+                warningStart = now;
                 var target = participants(server).stream().min(Comparator.comparingDouble(boss::distanceToSqr));
                 if (warning.equals("lunge")) {
                     boss.moveTo(-8, Sanctuary.FLOOR, -5, boss.getYRot(), 0);
@@ -282,14 +301,21 @@ final class Encounter {
                 boss.setYBodyRot(yaw);
             }
             if (cue.type().equals("hit")) {
-                if (cue.value().equals(warning) && now - cue.time() < .35) impact(server, cue.value(), now);
+                boolean ready = cue.value().equals(warning) && now - cue.time() < .35
+                        && now - warningStart >= .75;
                 warning = "";
+                if (!ready) {
+                    send(server, "feint", "", now);
+                    continue;
+                }
+                impact(server, cue.value(), now);
             }
             send(server, cue.type(), cue.value(), cue.time());
         }
-        double radius = (now - waveStart) * 13;
-        if (radius > 0 && previousWaveRadius < 21) {
-            radius = Math.min(radius, 21);
+        if (dash != null) tickDash(server, now);
+        double radius = (now - waveStart) * Attack.WAVE_SPEED;
+        if (radius > 0 && previousWaveRadius < Attack.WAVE_DISTANCE) {
+            radius = Math.min(radius, Attack.WAVE_DISTANCE);
             for (ServerPlayer player : participants(server)) {
                 double distance = player.position().multiply(1, 0, 1).distanceTo(boss.position().multiply(1, 0, 1));
                 if (distance >= previousWaveRadius - 1.1 && distance <= radius + 1.1
@@ -307,6 +333,11 @@ final class Encounter {
     }
 
     private void impact(MinecraftServer server, String attack, double now) {
+        if (attack.equals("lunge")) {
+            vulnerabilityEnds = now;
+            dash = new Dash(boss.position(), strikeDirection, now);
+            return;
+        }
         vulnerabilityEnds = now + 1.35;
         if (attack.equals("ring")) {
             waveStart = now;
@@ -316,24 +347,46 @@ final class Encounter {
         }
         for (ServerPlayer player : participants(server)) {
             Vec3 delta = player.position().subtract(boss.position());
-            double forward = delta.dot(strikeDirection);
-            double lateral = Math.abs(delta.x * strikeDirection.z - delta.z * strikeDirection.x);
-            boolean threatened = attack.equals("lunge")
-                    ? forward >= 0 && forward <= 17 && lateral < 1.7
-                    : forward > -.45 && Math.hypot(delta.x, delta.z) <= 6;
-            if (!threatened || delta.y > 2.5) continue;
-            Vec3 view = player.getViewVector(1).multiply(1, 0, 1).normalize();
-            if (player.isBlocking() && player.getTicksUsingItem() <= 13 && view.dot(delta.normalize()) < -.35) {
-                vulnerabilityEnds = now + 2.5;
-                send(server, "parry", "", now);
-            } else {
-                player.hurt(player.damageSources().mobAttack(boss), 7);
+            if (delta.dot(strikeDirection) >= 0 && Math.hypot(delta.x, delta.z) <= Attack.SWEEP_RADIUS
+                    && delta.y <= 2.5) deflectOrHurt(server, player, boss.position(), now);
+        }
+    }
+
+    private void tickDash(MinecraftServer server, double now) {
+        Dash motion = dash;
+        double end = Math.min(Attack.DASH_DISTANCE, (now - motion.start) / Attack.DASH_DURATION * Attack.DASH_DISTANCE);
+        if (end <= motion.travelled) return;
+        Vec3 from = motion.origin.add(motion.direction.scale(motion.travelled));
+        Vec3 step = motion.origin.add(motion.direction.scale(end));
+        for (ServerPlayer player : participants(server)) {
+            Vec3 delta = player.position().subtract(motion.origin);
+            double forward = delta.dot(motion.direction);
+            double lateral = Math.abs(delta.x * motion.direction.z - delta.z * motion.direction.x);
+            if (forward < motion.travelled - .7 || forward > end + .7 || lateral >= Attack.DASH_WIDTH
+                    || delta.y > 1.7 || !motion.hit.add(player.getUUID())) continue;
+            if (deflectOrHurt(server, player, from, now)) {
+                dash = null;
+                return;
             }
         }
-        if (attack.equals("lunge")) {
-            Vec3 destination = boss.position().add(strikeDirection.scale(10));
-            boss.moveTo(destination.x, destination.y, destination.z, boss.getYRot(), 0);
+        boss.moveTo(step.x, step.y, step.z, boss.getYRot(), 0);
+        motion.travelled = end;
+        if (end >= Attack.DASH_DISTANCE) {
+            vulnerabilityEnds = now + 1.35;
+            dash = null;
         }
+    }
+
+    private boolean deflectOrHurt(MinecraftServer server, ServerPlayer player, Vec3 origin, double now) {
+        Vec3 view = player.getViewVector(1).multiply(1, 0, 1).normalize();
+        Vec3 towardPlayer = player.position().subtract(origin).multiply(1, 0, 1).normalize();
+        if (player.isBlocking() && player.getTicksUsingItem() <= 13 && view.dot(towardPlayer) < -.35) {
+            vulnerabilityEnds = now + 2.5;
+            send(server, "parry", "", now);
+            return true;
+        }
+        player.hurt(player.damageSources().mobAttack(boss), 7);
+        return false;
     }
 
     private void send(MinecraftServer server, String kind, String value, double time) {
